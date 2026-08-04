@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>オールスター後夜祭 司会操作版（試作）</title>
+  <style>
+    :root{
+      --bg:#0f1115;--card:#191d24;--text:#f7f7f7;--muted:#aeb6c2;--border:#303744;
+      --accent:#7c5cff;--blue:#1769e0;--red:#d93a32;--green:#169447;--yellow:#e0ae12;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{max-width:760px;margin:0 auto;padding:20px}
+    button,input,select{font:inherit}
+    .tabs{display:flex;gap:10px;margin-bottom:18px}
+    .tab,.btn{border:1px solid var(--border);background:var(--card);color:var(--text);padding:13px 16px;border-radius:14px;font-weight:700}
+    .tab{flex:1}.tab.active,.btn.primary{background:var(--accent);border-color:var(--accent)}
+    .hidden{display:none!important}
+    .panel{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px}
+    .stack{display:grid;gap:14px}
+    input,select{width:100%;border:1px solid var(--border);border-radius:12px;background:#11151b;color:var(--text);padding:13px}
+    .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .metric{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:12px;text-align:center}
+    .metric small{color:var(--muted)} .metric strong{display:block;font-size:25px;margin-top:5px}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .choice{min-height:120px;border-radius:18px;border:4px solid transparent;color:white;font-size:34px;font-weight:800}
+    .choice.blue{background:var(--blue)}.choice.red{background:var(--red)}
+    .choice.green{background:var(--green)}.choice.yellow{background:var(--yellow);color:#111}
+    .choice.selected{border-color:white}.choice.dim{opacity:.38}
+    .status{text-align:center;min-height:28px;font-weight:700}
+    .bar{height:8px;background:#262c35;border-radius:999px;overflow:hidden}
+    .bar>div{height:100%;background:var(--accent);width:100%}
+    .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .counts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .count{border:1px solid var(--border);border-radius:14px;padding:14px;text-align:center;background:var(--card)}
+    .count strong{display:block;font-size:26px}
+    .muted{color:var(--muted);font-size:14px}
+    @media(max-width:520px){.metrics{grid-template-columns:1fr 1fr}.metrics .metric:last-child{grid-column:1/-1}}
+  </style>
+</head>
+<body>
+<main>
+  <div class="tabs">
+    <button id="participantTab" class="tab active">参加者画面</button>
+    <button id="hostTab" class="tab">司会画面</button>
+  </div>
+
+  <section id="participantView" class="stack">
+    <div id="joinPanel" class="panel stack">
+      <label>名前<input id="nameInput" placeholder="例：奥村 悠斗" maxlength="20"></label>
+      <button id="joinBtn" class="btn primary">参加する</button>
+      <p id="joinMsg" class="muted"></p>
+    </div>
+    <div id="waitingPanel" class="panel hidden" style="text-align:center;padding:36px 18px">
+      <p class="muted">司会の操作をお待ちください</p>
+      <h2 id="waitingName"></h2>
+    </div>
+    <div id="answerPanel" class="stack hidden">
+      <div class="metrics">
+        <div class="metric"><small>問題</small><strong id="participantQuestionNo">1</strong></div>
+        <div class="metric"><small>残り時間</small><strong id="participantTimer">10.0</strong></div>
+        <div class="metric"><small>回答</small><strong id="answerState">未回答</strong></div>
+      </div>
+      <div class="bar"><div id="participantTimerBar"></div></div>
+      <div id="choiceGrid" class="choices"></div>
+      <p id="participantStatus" class="status"></p>
+    </div>
+  </section>
+
+  <section id="hostView" class="stack hidden">
+    <div class="metrics">
+      <div class="metric"><small>問題番号</small><strong id="hostQuestionNo">1</strong></div>
+      <div class="metric"><small>回答人数</small><strong id="answerCount">0</strong></div>
+      <div class="metric"><small>状態</small><strong id="hostState" style="font-size:18px">待機中</strong></div>
+    </div>
+    <div class="panel stack">
+      <label>この問題の正解番号
+        <select id="correctAnswer">
+          <option value="0">① 青</option><option value="1">② 赤</option>
+          <option value="2">③ 緑</option><option value="3">④ 黄</option>
+        </select>
+      </label>
+      <div class="grid2">
+        <button id="openQuestionBtn" class="btn primary">回答受付を開始</button>
+        <button id="closeQuestionBtn" class="btn">回答を締め切る</button>
+        <button id="nextQuestionBtn" class="btn">次の問題へ</button>
+        <button id="resetBtn" class="btn">ピリオドをリセット</button>
+      </div>
+    </div>
+    <div class="counts">
+      <div class="count">① 青<strong id="count0">0</strong></div>
+      <div class="count">② 赤<strong id="count1">0</strong></div>
+      <div class="count">③ 緑<strong id="count2">0</strong></div>
+      <div class="count">④ 黄<strong id="count3">0</strong></div>
+    </div>
+    <p class="muted">この試作は1台の端末内だけで動きます。複数スマホのリアルタイム同期は未実装です。</p>
+  </section>
+</main>
+<script>
+const state={joined:false,name:'',questionNo:1,phase:'waiting',remainingMs:10000,openedAt:0,timerId:null,selected:null,answers:[]};
+const labels=['①','②','③','④'], classes=['blue','red','green','yellow'];
+const $=id=>document.getElementById(id);
+
+function setTab(kind){
+  const p=kind==='p';
+  $('participantView').classList.toggle('hidden',!p); $('hostView').classList.toggle('hidden',p);
+  $('participantTab').classList.toggle('active',p); $('hostTab').classList.toggle('active',!p);
+  if(!p) renderHost();
+}
+$('participantTab').onclick=()=>setTab('p'); $('hostTab').onclick=()=>setTab('h');
+
+$('joinBtn').onclick=()=>{
+  const name=$('nameInput').value.trim();
+  if(!name){$('joinMsg').textContent='名前を入力してください。';return}
+  state.joined=true;state.name=name;$('joinPanel').classList.add('hidden');$('waitingPanel').classList.remove('hidden');$('waitingName').textContent=name;
+};
+
+function buildChoices(){
+  $('choiceGrid').innerHTML='';
+  labels.forEach((label,i)=>{
+    const b=document.createElement('button');b.className=`choice ${classes[i]}`;b.textContent=label;
+    b.onclick=()=>answer(i);$('choiceGrid').appendChild(b);
+  });
+}
+function updateTimer(){
+  const sec=Math.max(0,state.remainingMs/1000);
+  $('participantTimer').textContent=sec.toFixed(1);$('participantTimerBar').style.width=Math.max(0,state.remainingMs/100)+'%';
+}
+function openQuestion(){
+  if(!state.joined||state.phase==='open')return;
+  clearInterval(state.timerId);state.phase='open';state.remainingMs=10000;state.openedAt=performance.now();state.selected=null;state.answers=[];
+  $('waitingPanel').classList.add('hidden');$('answerPanel').classList.remove('hidden');$('participantQuestionNo').textContent=state.questionNo;
+  $('participantStatus').textContent='';$('answerState').textContent='未回答';buildChoices();updateTimer();
+  state.timerId=setInterval(()=>{state.remainingMs-=100;updateTimer();if(state.remainingMs<=0)closeQuestion()},100);renderHost();
+}
+function answer(i){
+  if(state.phase!=='open'||state.selected!==null)return;
+  state.selected=i;const elapsed=Math.min(10,(performance.now()-state.openedAt)/1000);state.answers.push({choice:i,time:elapsed});
+  [...$('choiceGrid').children].forEach((b,j)=>{b.disabled=true;b.classList.add(j===i?'selected':'dim')});
+  $('participantStatus').textContent=`${labels[i]}で回答しました`;$('answerState').textContent='回答済';renderHost();
+}
+function closeQuestion(){
+  if(state.phase!=='open')return;clearInterval(state.timerId);state.phase='closed';state.remainingMs=0;updateTimer();
+  $('participantStatus').textContent=state.selected===null?'未回答で締め切られました':'回答を締め切りました';
+  [...$('choiceGrid').children].forEach(b=>b.disabled=true);renderHost();
+}
+function nextQuestion(){
+  if(state.phase==='open')closeQuestion();state.questionNo++;state.phase='waiting';state.selected=null;state.answers=[];
+  $('answerPanel').classList.add('hidden');if(state.joined)$('waitingPanel').classList.remove('hidden');renderHost();
+}
+function resetPeriod(){
+  clearInterval(state.timerId);state.questionNo=1;state.phase='waiting';state.selected=null;state.answers=[];
+  $('answerPanel').classList.add('hidden');if(state.joined)$('waitingPanel').classList.remove('hidden');renderHost();
+}
+function renderHost(){
+  $('hostQuestionNo').textContent=state.questionNo;$('answerCount').textContent=state.answers.length;
+  $('hostState').textContent=state.phase==='open'?'回答受付中':state.phase==='closed'?'締切済み':'待機中';
+  const c=[0,0,0,0];state.answers.forEach(a=>c[a.choice]++);c.forEach((n,i)=>$('count'+i).textContent=n);
+}
+$('openQuestionBtn').onclick=openQuestion;$('closeQuestionBtn').onclick=closeQuestion;$('nextQuestionBtn').onclick=nextQuestion;$('resetBtn').onclick=resetPeriod;
+renderHost();
+</script>
+</body>
+</html>
